@@ -155,5 +155,144 @@ async def init_db():
             CREATE INDEX IF NOT EXISTS idx_world_session ON world_state(session_id);
             CREATE INDEX IF NOT EXISTS idx_achievements_user ON achievements(user_id);
             CREATE INDEX IF NOT EXISTS idx_leaderboard_score ON leaderboard(score DESC);
+
+            -- Enhancement tables --
+
+            CREATE TABLE IF NOT EXISTS character_skills (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                character_id INTEGER NOT NULL,
+                skill_key TEXT NOT NULL,
+                skill_name TEXT NOT NULL,
+                tier INTEGER DEFAULT 1,
+                unlocked_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (character_id) REFERENCES characters(id),
+                UNIQUE(character_id, skill_key)
+            );
+
+            CREATE TABLE IF NOT EXISTS parties (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                leader_user_id INTEGER NOT NULL,
+                leader_character_id INTEGER NOT NULL,
+                session_id INTEGER NOT NULL,
+                max_size INTEGER DEFAULT 4,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (leader_user_id) REFERENCES users(id),
+                FOREIGN KEY (session_id) REFERENCES game_sessions(id)
+            );
+
+            CREATE TABLE IF NOT EXISTS party_members (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                party_id INTEGER NOT NULL,
+                user_id INTEGER NOT NULL,
+                character_id INTEGER NOT NULL,
+                role TEXT DEFAULT 'member',
+                is_active INTEGER DEFAULT 1,
+                joined_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (party_id) REFERENCES parties(id),
+                FOREIGN KEY (user_id) REFERENCES users(id),
+                FOREIGN KEY (character_id) REFERENCES characters(id)
+            );
+
+            CREATE TABLE IF NOT EXISTS side_quests (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                session_id INTEGER NOT NULL,
+                quest_key TEXT NOT NULL,
+                name TEXT NOT NULL,
+                description TEXT DEFAULT '',
+                quest_data TEXT DEFAULT '{}',
+                status TEXT DEFAULT 'active',
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                completed_at TIMESTAMP,
+                FOREIGN KEY (session_id) REFERENCES game_sessions(id)
+            );
+
+            CREATE TABLE IF NOT EXISTS lore_codex (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                session_id INTEGER,
+                lore_key TEXT NOT NULL,
+                category TEXT NOT NULL,
+                title TEXT NOT NULL,
+                content TEXT NOT NULL,
+                unlocked_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (user_id) REFERENCES users(id),
+                UNIQUE(user_id, lore_key)
+            );
+
+            CREATE TABLE IF NOT EXISTS guilds (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT UNIQUE NOT NULL,
+                description TEXT DEFAULT '',
+                emblem TEXT DEFAULT 'shield',
+                leader_user_id INTEGER NOT NULL,
+                gold_bank INTEGER DEFAULT 0,
+                level INTEGER DEFAULT 1,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (leader_user_id) REFERENCES users(id)
+            );
+
+            CREATE TABLE IF NOT EXISTS guild_members (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                guild_id INTEGER NOT NULL,
+                user_id INTEGER NOT NULL,
+                role TEXT DEFAULT 'member',
+                contribution_xp INTEGER DEFAULT 0,
+                contribution_gold INTEGER DEFAULT 0,
+                joined_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (guild_id) REFERENCES guilds(id),
+                FOREIGN KEY (user_id) REFERENCES users(id),
+                UNIQUE(guild_id, user_id)
+            );
+
+            CREATE TABLE IF NOT EXISTS trade_offers (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                from_user_id INTEGER NOT NULL,
+                from_character_id INTEGER NOT NULL,
+                to_user_id INTEGER NOT NULL,
+                to_character_id INTEGER NOT NULL,
+                offered_items TEXT DEFAULT '[]',
+                offered_gold INTEGER DEFAULT 0,
+                requested_items TEXT DEFAULT '[]',
+                requested_gold INTEGER DEFAULT 0,
+                status TEXT DEFAULT 'pending',
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (from_user_id) REFERENCES users(id),
+                FOREIGN KEY (to_user_id) REFERENCES users(id)
+            );
+
+            CREATE TABLE IF NOT EXISTS analytics_events (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                session_id INTEGER NOT NULL,
+                user_id INTEGER NOT NULL,
+                event_type TEXT NOT NULL,
+                event_data TEXT DEFAULT '{}',
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (session_id) REFERENCES game_sessions(id),
+                FOREIGN KEY (user_id) REFERENCES users(id)
+            );
+
+            CREATE TABLE IF NOT EXISTS npc_relationships (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                session_id INTEGER NOT NULL,
+                character_id INTEGER NOT NULL,
+                npc_name TEXT NOT NULL,
+                reputation INTEGER DEFAULT 0,
+                interactions INTEGER DEFAULT 0,
+                last_interaction TEXT DEFAULT '',
+                FOREIGN KEY (session_id) REFERENCES game_sessions(id),
+                FOREIGN KEY (character_id) REFERENCES characters(id),
+                UNIQUE(session_id, character_id, npc_name)
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_skills_character ON character_skills(character_id);
+            CREATE INDEX IF NOT EXISTS idx_party_session ON parties(session_id);
+            CREATE INDEX IF NOT EXISTS idx_party_members ON party_members(party_id);
+            CREATE INDEX IF NOT EXISTS idx_side_quests_session ON side_quests(session_id);
+            CREATE INDEX IF NOT EXISTS idx_lore_user ON lore_codex(user_id);
+            CREATE INDEX IF NOT EXISTS idx_guild_members ON guild_members(guild_id);
+            CREATE INDEX IF NOT EXISTS idx_trade_users ON trade_offers(from_user_id, to_user_id);
+            CREATE INDEX IF NOT EXISTS idx_analytics_session ON analytics_events(session_id);
+            CREATE INDEX IF NOT EXISTS idx_analytics_user ON analytics_events(user_id);
+            CREATE INDEX IF NOT EXISTS idx_npc_rel ON npc_relationships(session_id, character_id);
         """)
         await db.commit()

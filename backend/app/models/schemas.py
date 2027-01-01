@@ -149,3 +149,141 @@ class WorldStateResponse(BaseModel):
 class StreamEvent(BaseModel):
     event: str
     data: dict
+
+
+# ── Enhancement Schemas ──
+
+# Skill Tree
+class SkillUnlockRequest(BaseModel):
+    skill_key: str
+
+class SkillResponse(BaseModel):
+    key: str
+    name: str
+    tier: int
+    description: str
+    mp_cost: int
+    unlocked: bool
+
+
+# Crafting
+class CraftRequest(BaseModel):
+    recipe_key: str
+
+class RecipeResponse(BaseModel):
+    key: str
+    name: str
+    type: str
+    description: str
+    rarity: str
+    ingredients: dict
+
+
+# Side Quests
+class QuestResponse(BaseModel):
+    id: int
+    key: str
+    name: str
+    description: str
+    type: str
+    objective: str
+    target_count: int
+    current_count: int
+    xp_reward: int
+    gold_reward: int
+    status: str
+
+
+# Map & Travel
+class TravelRequest(BaseModel):
+    target_region: str
+
+class MapRegionResponse(BaseModel):
+    id: str
+    name: str
+    type: str
+    x: int
+    y: int
+    description: str
+    explored: bool
+    connections: list
+
+
+# Weather
+class WeatherResponse(BaseModel):
+    weather: str
+    weather_name: str
+    weather_icon: str
+    weather_description: str
+    time_period: str
+    time_name: str
+    time_icon: str
+    game_hour: int
+    day: int
+
+
+# Guild
+class GuildCreate(BaseModel):
+    name: str = Field(min_length=3, max_length=30)
+    description: str = ""
+    emblem: str = "shield"
+
+class GuildResponse(BaseModel):
+    id: int
+    name: str
+    description: str
+    emblem: str
+    leader_user_id: int
+    gold_bank: int
+    level: int
+    members: list
+
+class GuildContribute(BaseModel):
+    gold: int = Field(gt=0)
+
+
+# Trading
+class TradeOfferCreate(BaseModel):
+    to_user_id: int
+    to_character_id: int
+    offered_items: List[int] = []
+    offered_gold: int = 0
+    requested_items: List[int] = []
+    requested_gold: int = 0
+
+
+# Lore
+class LoreEntryResponse(BaseModel):
+    lore_key: str
+    category: str
+    title: str
+    content: str
+
+
+# Analytics
+class AnalyticsResponse(BaseModel):
+    total_sessions: int
+    total_characters: int
+    total_achievements: int
+    combat_wins: int
+    combat_losses: int
+    win_rate: float
+    event_counts: dict
+
+
+# Character Export/Import
+class CharacterExport(BaseModel):
+    version: str
+    character: dict
+    inventory: list
+    achievements: list
+
+class CharacterImportRequest(BaseModel):
+    export_data: dict
+
+
+# NPC Reputation
+class NPCRelationship(BaseModel):
+    npc_name: str
+    reputation: int
+    interactions: int

@@ -9,6 +9,9 @@ import Dashboard from './pages/Dashboard';
 import CharacterCreator from './pages/CharacterCreator';
 import GameSession from './pages/GameSession';
 import LeaderboardPage from './pages/LeaderboardPage';
+import GuildPage from './pages/GuildPage';
+import TradingPage from './pages/TradingPage';
+import AnalyticsPage from './pages/AnalyticsPage';
 
 function ProtectedRoute({ children }) {
   const token = useStore((s) => s.token);
@@ -36,6 +39,9 @@ export default function App() {
           <Route path="/create" element={<ProtectedRoute><CharacterCreator /></ProtectedRoute>} />
           <Route path="/play/:sessionId" element={<ProtectedRoute><GameSession /></ProtectedRoute>} />
           <Route path="/leaderboard" element={<LeaderboardPage />} />
+          <Route path="/guilds" element={<ProtectedRoute><GuildPage /></ProtectedRoute>} />
+          <Route path="/trading" element={<ProtectedRoute><TradingPage /></ProtectedRoute>} />
+          <Route path="/analytics" element={<ProtectedRoute><AnalyticsPage /></ProtectedRoute>} />
         </Routes>
       </main>
     </div>

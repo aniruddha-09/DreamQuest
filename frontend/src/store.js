@@ -53,6 +53,46 @@ const useStore = create((set, get) => ({
   inventory: [],
   setInventory: (items) => set({ inventory: items }),
 
+  // Skills
+  skillTree: null,
+  setSkillTree: (tree) => set({ skillTree: tree }),
+
+  // Map
+  mapData: null,
+  setMapData: (data) => set({ mapData: data }),
+
+  // Quests
+  quests: [],
+  setQuests: (q) => set({ quests: q }),
+
+  // Weather
+  weather: null,
+  setWeather: (w) => set({ weather: w }),
+
+  // Lore
+  lore: [],
+  setLore: (l) => set({ lore: l }),
+
+  // Guild
+  guild: null,
+  setGuild: (g) => set({ guild: g }),
+
+  // Trades
+  trades: [],
+  setTrades: (t) => set({ trades: t }),
+
+  // Boss
+  bossState: null,
+  setBossState: (b) => set({ bossState: b }),
+
+  // Party
+  party: null,
+  setParty: (p) => set({ party: p }),
+
+  // UI panels
+  activePanel: 'narrative',
+  setActivePanel: (p) => set({ activePanel: p }),
+
   // Loading
   loading: false,
   setLoading: (v) => set({ loading: v }),

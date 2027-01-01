@@ -111,3 +111,89 @@ export const getAchievements = (characterId) =>
   request(`/achievements${characterId ? `?character_id=${characterId}` : ''}`);
 
 export const getLeaderboard = (limit = 20) => request(`/leaderboard?limit=${limit}`);
+
+// Skills
+export const getSkills = (charId) => request(`/characters/${charId}/skills`);
+export const unlockSkill = (charId, skillKey) =>
+  request(`/characters/${charId}/skills/unlock`, { method: 'POST', body: JSON.stringify({ skill_key: skillKey }) });
+
+// Crafting
+export const getRecipes = () => request('/crafting/recipes');
+export const craftItem = (sessionId, recipeKey) =>
+  request(`/sessions/${sessionId}/craft`, { method: 'POST', body: JSON.stringify({ recipe_key: recipeKey }) });
+
+// Map & Travel
+export const getMap = (sessionId) => request(`/sessions/${sessionId}/map`);
+export const travel = (sessionId, targetRegion) =>
+  request(`/sessions/${sessionId}/travel`, { method: 'POST', body: JSON.stringify({ target_region: targetRegion }) });
+
+// Quests
+export const getQuests = (sessionId) => request(`/sessions/${sessionId}/quests`);
+export const generateQuest = (sessionId) =>
+  request(`/sessions/${sessionId}/quests/generate`, { method: 'POST' });
+export const progressQuest = (questId) =>
+  request(`/quests/${questId}/progress`, { method: 'POST' });
+export const completeQuest = (questId) =>
+  request(`/quests/${questId}/complete`, { method: 'POST' });
+export const abandonQuest = (questId) =>
+  request(`/quests/${questId}/abandon`, { method: 'POST' });
+
+// Weather
+export const getWeather = (sessionId) => request(`/sessions/${sessionId}/weather`);
+export const rest = (sessionId) =>
+  request(`/sessions/${sessionId}/rest`, { method: 'POST' });
+
+// Lore
+export const getLore = (category) =>
+  request(`/lore${category ? `?category=${category}` : ''}`);
+export const getLoreProgress = () => request('/lore/progress');
+
+// Guilds
+export const createGuild = (name, description, emblem) =>
+  request('/guilds', { method: 'POST', body: JSON.stringify({ name, description, emblem }) });
+export const listGuilds = () => request('/guilds');
+export const getMyGuild = () => request('/guilds/me');
+export const getGuild = (id) => request(`/guilds/${id}`);
+export const joinGuild = (id) =>
+  request(`/guilds/${id}/join`, { method: 'POST' });
+export const leaveGuild = (id) =>
+  request(`/guilds/${id}/leave`, { method: 'POST' });
+export const contributeGold = (id, gold) =>
+  request(`/guilds/${id}/contribute`, { method: 'POST', body: JSON.stringify({ gold }) });
+export const disbandGuild = (id) =>
+  request(`/guilds/${id}`, { method: 'DELETE' });
+
+// Trading
+export const createTrade = (toUserId, toCharId, offeredItems, offeredGold, requestedItems, requestedGold) =>
+  request('/trading/offer', {
+    method: 'POST',
+    body: JSON.stringify({
+      to_user_id: toUserId, to_character_id: toCharId,
+      offered_items: offeredItems, offered_gold: offeredGold,
+      requested_items: requestedItems, requested_gold: requestedGold,
+    }),
+  });
+export const getPendingTrades = () => request('/trading/pending');
+export const acceptTrade = (id) => request(`/trading/${id}/accept`, { method: 'POST' });
+export const declineTrade = (id) => request(`/trading/${id}/decline`, { method: 'POST' });
+export const cancelTrade = (id) => request(`/trading/${id}/cancel`, { method: 'POST' });
+
+// Analytics & Export
+export const getUserAnalytics = () => request('/analytics/me');
+export const getSessionAnalytics = (sessionId) => request(`/analytics/session/${sessionId}`);
+export const exportCharacter = (charId) => request(`/characters/${charId}/export`);
+export const importCharacter = (exportData) =>
+  request('/characters/import', { method: 'POST', body: JSON.stringify({ export_data: exportData }) });
+
+// Boss
+export const getBossState = (sessionId) => request(`/sessions/${sessionId}/boss`);
+export const attackBoss = (sessionId) =>
+  request(`/sessions/${sessionId}/boss/attack`, { method: 'POST' });
+
+// Party
+export const createParty = (sessionId) =>
+  request(`/sessions/${sessionId}/party/create`, { method: 'POST' });
+export const getParty = (sessionId) => request(`/sessions/${sessionId}/party`);
+
+// NPC Reputation
+export const getNpcReputation = (sessionId) => request(`/sessions/${sessionId}/npc-reputation`);

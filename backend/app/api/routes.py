@@ -11,6 +11,8 @@ from backend.app.models.schemas import (
     SessionCreate, SessionResponse,
     PlayerAction, CombatAction,
     ItemResponse, LeaderboardEntry, AchievementResponse,
+    SkillUnlockRequest, CraftRequest, TravelRequest,
+    GuildCreate, GuildContribute, TradeOfferCreate, CharacterImportRequest,
 )
 from backend.app.services.game_engine import (
     create_character, get_character, list_characters, delete_character,
@@ -27,6 +29,26 @@ from backend.app.services.combat import get_combat, start_combat, end_combat
 from backend.app.services.world import (
     get_world_state, set_world_state, update_location, update_quest,
     complete_quest, get_session_summary, get_npcs,
+)
+from backend.app.services.skills import get_skill_tree, unlock_skill, get_unlocked_skills
+from backend.app.services.crafting import get_all_recipes, craft_item
+from backend.app.services.status_effects import STATUS_EFFECTS, ENVIRONMENTAL_HAZARDS
+from backend.app.services.boss import (
+    BOSS_TEMPLATES, start_boss_fight, get_active_boss, end_boss_fight, get_boss_for_genre,
+)
+from backend.app.services.party import create_party, join_party, leave_party, get_party, get_party_for_session, disband_party
+from backend.app.services.map import get_world_map, get_explored_regions, explore_region, travel_to, get_map_data
+from backend.app.services.quests import generate_side_quest, get_active_quests, update_quest_progress, complete_quest as complete_side_quest, abandon_quest
+from backend.app.services.lore import unlock_lore, get_unlocked_lore, get_lore_progress
+from backend.app.services.weather import get_weather, advance_time, get_combined_effects
+from backend.app.services.guild import (
+    create_guild, join_guild, leave_guild, get_guild, get_user_guild,
+    contribute_gold, list_guilds, disband_guild,
+)
+from backend.app.services.trading import create_trade_offer, accept_trade, decline_trade, cancel_trade, get_pending_trades
+from backend.app.services.analytics import (
+    log_event, get_session_analytics, get_user_analytics,
+    calculate_difficulty_scale, export_character, import_character,
 )
 from backend.app.utils.dice import RACES, CLASSES, GENRES, DIFFICULTIES, skill_check, calculate_stat_modifier
 from backend.app.utils.logger import logger
@@ -436,3 +458,408 @@ async def api_leaderboard(limit: int = Query(20, le=100)):
     data = await get_leaderboard(limit)
     await cache_set("leaderboard", json.dumps(data), ttl=60)
     return data
+
+
+# ── Skill Trees ──
+
+@router.get("/characters/{char_id}/skills")
+async def api_get_skills(char_id: int, user=Depends(require_user)):
+    char = await get_character(char_id, user["id"])
+    if not char:
+        raise HTTPException(404, "Character not found")
+    tree = get_skill_tree(char["char_class"])
+    unlocked = await get_unlocked_skills(char_id)
+    unlocked_keys = {s["skill_key"] for s in unlocked}
+    for skill in tree:
+        skill["unlocked"] = skill["key"] in unlocked_keys
+    return {"class": char["char_class"], "skills": tree, "unlocked": unlocked}
+
+
+@router.post("/characters/{char_id}/skills/unlock")
+async def api_unlock_skill(char_id: int, req: SkillUnlockRequest, user=Depends(require_user)):
+    char = await get_character(char_id, user["id"])
+    if not char:
+        raise HTTPException(404, "Character not found")
+    try:
+        result = await unlock_skill(char_id, char["char_class"], char["level"], req.skill_key)
+        return result
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+# ── Crafting ──
+
+@router.get("/crafting/recipes")
+async def api_get_recipes():
+    return get_all_recipes()
+
+
+@router.post("/sessions/{session_id}/craft")
+async def api_craft_item(session_id: int, req: CraftRequest, user=Depends(require_user)):
+    session = await get_session(session_id, user["id"])
+    if not session:
+        raise HTTPException(404, "Session not found")
+    try:
+        result = await craft_item(session_id, session["character_id"], req.recipe_key)
+        return result
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+# ── World Map ──
+
+@router.get("/sessions/{session_id}/map")
+async def api_get_map(session_id: int, user=Depends(require_user)):
+    session = await get_session(session_id, user["id"])
+    if not session:
+        raise HTTPException(404, "Session not found")
+    explored = await get_explored_regions(session_id)
+    return get_map_data(session["genre"], explored)
+
+
+@router.post("/sessions/{session_id}/travel")
+async def api_travel(session_id: int, req: TravelRequest, user=Depends(require_user)):
+    session = await get_session(session_id, user["id"])
+    if not session:
+        raise HTTPException(404, "Session not found")
+    try:
+        result = await travel_to(session_id, session["current_location"], req.target_region, session["genre"])
+        await update_location(session_id, req.target_region)
+
+        # Advance time on travel
+        time_result = await advance_time(session_id, hours=2)
+        result["time"] = time_result
+
+        # Random encounter → start combat
+        if result.get("encounter"):
+            enc = result["encounter"]
+            char = await get_character(session["character_id"], user["id"])
+            enemy = {"name": enc["enemy_name"], "hp": enc["enemy_hp"],
+                     "armor": 10, "damage": f"1d6+{enc['enemy_attack']}"}
+            start_combat(session_id, char, enemy)
+            result["combat_started"] = True
+
+        # Boss encounter
+        if result.get("boss"):
+            char = await get_character(session["character_id"], user["id"])
+            boss = start_boss_fight(session_id, result["boss"], char["level"], session["difficulty"])
+            result["boss_encounter"] = boss.get_state()
+
+        return result
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+# ── Side Quests ──
+
+@router.get("/sessions/{session_id}/quests")
+async def api_get_quests(session_id: int, user=Depends(require_user)):
+    session = await get_session(session_id, user["id"])
+    if not session:
+        raise HTTPException(404, "Session not found")
+    return await get_active_quests(session_id)
+
+
+@router.post("/sessions/{session_id}/quests/generate")
+async def api_generate_quest(session_id: int, user=Depends(require_user)):
+    session = await get_session(session_id, user["id"])
+    if not session:
+        raise HTTPException(404, "Session not found")
+    char = await get_character(session["character_id"], user["id"])
+    quest = await generate_side_quest(session_id, char["level"])
+    return quest
+
+
+@router.post("/quests/{quest_id}/progress")
+async def api_quest_progress(quest_id: int, user=Depends(require_user)):
+    try:
+        return await update_quest_progress(quest_id)
+    except ValueError as e:
+        raise HTTPException(404, str(e))
+
+
+@router.post("/quests/{quest_id}/complete")
+async def api_complete_quest(quest_id: int, user=Depends(require_user)):
+    try:
+        rewards = await complete_side_quest(quest_id)
+        return rewards
+    except ValueError as e:
+        raise HTTPException(404, str(e))
+
+
+@router.post("/quests/{quest_id}/abandon")
+async def api_abandon_quest(quest_id: int, user=Depends(require_user)):
+    return await abandon_quest(quest_id)
+
+
+# ── Weather ──
+
+@router.get("/sessions/{session_id}/weather")
+async def api_get_weather(session_id: int, user=Depends(require_user)):
+    session = await get_session(session_id, user["id"])
+    if not session:
+        raise HTTPException(404, "Session not found")
+    return await advance_time(session_id, hours=0)
+
+
+@router.post("/sessions/{session_id}/rest")
+async def api_rest(session_id: int, user=Depends(require_user)):
+    """Rest for 8 hours — heals and advances time."""
+    session = await get_session(session_id, user["id"])
+    if not session:
+        raise HTTPException(404, "Session not found")
+    char = await get_character(session["character_id"], user["id"])
+    heal_amount = max(5, char["max_hp"] // 4)
+    await heal_character(char["id"], heal_amount)
+    time_result = await advance_time(session_id, hours=8)
+    return {"healed": heal_amount, "time": time_result}
+
+
+# ── Lore Codex ──
+
+@router.get("/lore")
+async def api_get_lore(user=Depends(require_user), category: Optional[str] = None):
+    return await get_unlocked_lore(user["id"], category)
+
+
+@router.get("/lore/progress")
+async def api_lore_progress(user=Depends(require_user)):
+    return await get_lore_progress(user["id"])
+
+
+# ── Guilds ──
+
+@router.post("/guilds")
+async def api_create_guild(req: GuildCreate, user=Depends(require_user)):
+    try:
+        return await create_guild(user["id"], req.name, req.description, req.emblem)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@router.get("/guilds")
+async def api_list_guilds():
+    return await list_guilds()
+
+
+@router.get("/guilds/me")
+async def api_my_guild(user=Depends(require_user)):
+    guild = await get_user_guild(user["id"])
+    if not guild:
+        return {"guild": None}
+    return guild
+
+
+@router.get("/guilds/{guild_id}")
+async def api_get_guild(guild_id: int):
+    guild = await get_guild(guild_id)
+    if not guild:
+        raise HTTPException(404, "Guild not found")
+    return guild
+
+
+@router.post("/guilds/{guild_id}/join")
+async def api_join_guild(guild_id: int, user=Depends(require_user)):
+    try:
+        return await join_guild(guild_id, user["id"])
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@router.post("/guilds/{guild_id}/leave")
+async def api_leave_guild(guild_id: int, user=Depends(require_user)):
+    try:
+        return await leave_guild(guild_id, user["id"])
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@router.post("/guilds/{guild_id}/contribute")
+async def api_contribute_gold(guild_id: int, req: GuildContribute, user=Depends(require_user)):
+    return await contribute_gold(guild_id, user["id"], req.gold)
+
+
+@router.delete("/guilds/{guild_id}")
+async def api_disband_guild(guild_id: int, user=Depends(require_user)):
+    try:
+        return await disband_guild(guild_id, user["id"])
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+# ── Trading ──
+
+@router.post("/trading/offer")
+async def api_create_trade(req: TradeOfferCreate, user=Depends(require_user)):
+    chars = await list_characters(user["id"])
+    if not chars:
+        raise HTTPException(400, "No characters")
+    return await create_trade_offer(
+        user["id"], chars[0]["id"],
+        req.to_user_id, req.to_character_id,
+        req.offered_items, req.offered_gold,
+        req.requested_items, req.requested_gold,
+    )
+
+
+@router.get("/trading/pending")
+async def api_pending_trades(user=Depends(require_user)):
+    return await get_pending_trades(user["id"])
+
+
+@router.post("/trading/{trade_id}/accept")
+async def api_accept_trade(trade_id: int, user=Depends(require_user)):
+    try:
+        return await accept_trade(trade_id, user["id"])
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@router.post("/trading/{trade_id}/decline")
+async def api_decline_trade(trade_id: int, user=Depends(require_user)):
+    try:
+        return await decline_trade(trade_id, user["id"])
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@router.post("/trading/{trade_id}/cancel")
+async def api_cancel_trade(trade_id: int, user=Depends(require_user)):
+    try:
+        return await cancel_trade(trade_id, user["id"])
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+# ── Analytics & Export ──
+
+@router.get("/analytics/me")
+async def api_user_analytics(user=Depends(require_user)):
+    return await get_user_analytics(user["id"])
+
+
+@router.get("/analytics/session/{session_id}")
+async def api_session_analytics_endpoint(session_id: int, user=Depends(require_user)):
+    session = await get_session(session_id, user["id"])
+    if not session:
+        raise HTTPException(404, "Session not found")
+    return await get_session_analytics(session_id)
+
+
+@router.get("/characters/{char_id}/export")
+async def api_export_character(char_id: int, user=Depends(require_user)):
+    try:
+        return await export_character(char_id, user["id"])
+    except ValueError as e:
+        raise HTTPException(404, str(e))
+
+
+@router.post("/characters/import")
+async def api_import_character(req: CharacterImportRequest, user=Depends(require_user)):
+    try:
+        return await import_character(user["id"], req.export_data)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+# ── Boss Encounters ──
+
+@router.get("/sessions/{session_id}/boss")
+async def api_boss_state(session_id: int, user=Depends(require_user)):
+    boss = get_active_boss(session_id)
+    if not boss:
+        return {"active": False}
+    return {"active": True, **boss.get_state()}
+
+
+@router.post("/sessions/{session_id}/boss/attack")
+async def api_boss_attack(session_id: int, user=Depends(require_user)):
+    session = await get_session(session_id, user["id"])
+    if not session:
+        raise HTTPException(404, "Session not found")
+
+    boss = get_active_boss(session_id)
+    if not boss:
+        raise HTTPException(400, "No active boss fight")
+
+    char = await get_character(session["character_id"], user["id"])
+    from backend.app.utils.dice import combat_roll
+    roll = combat_roll(char.get("strength", 10))
+    damage_to_boss = max(1, roll["total_damage"])
+    boss_hit = boss.take_damage(damage_to_boss)
+
+    result = {
+        "player_attack": {"roll": roll, "damage": damage_to_boss},
+        "boss_hit": boss_hit,
+        "boss_state": boss.get_state(),
+    }
+
+    if boss_hit["defeated"]:
+        loot = boss.roll_loot()
+        for drop in loot:
+            await add_item(
+                session_id, char["id"],
+                drop["name"], drop["type"], f"Dropped by {boss.name}",
+                drop.get("quantity", 1), drop["rarity"], drop["value"],
+                drop.get("stats_bonus", {}),
+            )
+        xp_result = await gain_experience(char["id"], boss.xp_reward)
+        await add_gold(char["id"], boss.gold_reward)
+        end_boss_fight(session_id)
+        result["victory"] = {
+            "xp": boss.xp_reward, "gold": boss.gold_reward,
+            "loot": loot, "xp_result": xp_result,
+        }
+        await log_event(session_id, user["id"], "boss_defeated", {"boss": boss.key})
+        return result
+
+    # Boss turn
+    boss_turn = boss.boss_turn({"defense": char.get("constitution", 10)})
+    total_damage = sum(e.get("damage", 0) for e in boss_turn["events"])
+    if total_damage > 0:
+        from backend.app.services.game_engine import apply_damage
+        await apply_damage(char["id"], total_damage)
+
+    result["boss_turn"] = boss_turn
+    return result
+
+
+# ── Party ──
+
+@router.post("/sessions/{session_id}/party/create")
+async def api_create_party(session_id: int, user=Depends(require_user)):
+    session = await get_session(session_id, user["id"])
+    if not session:
+        raise HTTPException(404, "Session not found")
+    return await create_party(user["id"], session["character_id"], session_id)
+
+
+@router.get("/sessions/{session_id}/party")
+async def api_get_party(session_id: int, user=Depends(require_user)):
+    party = await get_party_for_session(session_id)
+    if not party:
+        return {"party": None}
+    return party
+
+
+# ── NPC Reputation ──
+
+@router.get("/sessions/{session_id}/npc-reputation")
+async def api_npc_reputation(session_id: int, user=Depends(require_user)):
+    session = await get_session(session_id, user["id"])
+    if not session:
+        raise HTTPException(404, "Session not found")
+    from backend.app.core.database import get_db
+    async with get_db() as db:
+        cursor = await db.execute(
+            "SELECT * FROM npc_relationships WHERE session_id = ? AND character_id = ?",
+            (session_id, session["character_id"]),
+        )
+        return [dict(r) for r in await cursor.fetchall()]
+
+
+# ── Health ──
+
+@router.get("/health")
+async def health_check():
+    return {"status": "healthy", "version": "2.0.0"}

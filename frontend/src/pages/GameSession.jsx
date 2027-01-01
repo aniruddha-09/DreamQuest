@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { Send, Backpack, Map, ArrowLeft, Loader2 } from 'lucide-react';
+import { Send, Backpack, Map, ArrowLeft, Loader2, Zap, Hammer, ScrollText, BookOpen, Cloud } from 'lucide-react';
 import toast from 'react-hot-toast';
 import useStore from '../store';
 import {
@@ -12,14 +12,22 @@ import CharacterCard from '../components/CharacterCard';
 import NarrativeDisplay from '../components/NarrativeDisplay';
 import CombatPanel from '../components/CombatPanel';
 import InventoryPanel from '../components/InventoryPanel';
+import SkillTreePanel from '../components/SkillTreePanel';
+import CraftingPanel from '../components/CraftingPanel';
+import WorldMapPanel from '../components/WorldMapPanel';
+import QuestLogPanel from '../components/QuestLogPanel';
+import WeatherPanel from '../components/WeatherPanel';
+import LoreCodexPanel from '../components/LoreCodexPanel';
+import BossPanel from '../components/BossPanel';
 
 export default function GameSession() {
   const { sessionId } = useParams();
   const navigate = useNavigate();
   const [input, setInput] = useState('');
-  const [showInventory, setShowInventory] = useState(false);
-  const [showMap, setShowMap] = useState(false);
+  const [sidePanel, setSidePanel] = useState(null);
   const inputRef = useRef(null);
+
+  const togglePanel = (name) => setSidePanel(sidePanel === name ? null : name);
 
   const {
     activeSession, setActiveSession,
@@ -214,19 +222,44 @@ export default function GameSession() {
           </div>
         )}
 
-        <div className="flex gap-2">
-          <button onClick={() => setShowInventory(!showInventory)} className={`flex-1 btn-secondary text-xs flex items-center justify-center gap-1 ${showInventory ? 'bg-gold/20 text-gold' : ''}`}>
-            <Backpack size={14} /> Inventory
-          </button>
-          <button onClick={handleEnd} className="btn-danger text-xs">End</button>
+        <div className="grid grid-cols-3 gap-1.5">
+          {[
+            { key: 'inventory', icon: Backpack, label: 'Pack' },
+            { key: 'skills', icon: Zap, label: 'Skills' },
+            { key: 'crafting', icon: Hammer, label: 'Craft' },
+            { key: 'map', icon: Map, label: 'Map' },
+            { key: 'quests', icon: ScrollText, label: 'Quests' },
+            { key: 'weather', icon: Cloud, label: 'World' },
+            { key: 'lore', icon: BookOpen, label: 'Lore' },
+          ].map(({ key, icon: Icon, label }) => (
+            <button
+              key={key}
+              onClick={() => togglePanel(key)}
+              className={`btn-secondary text-xs flex items-center justify-center gap-1 py-1.5 ${sidePanel === key ? 'bg-gold/20 text-gold border-gold/30' : ''}`}
+            >
+              <Icon size={12} /> {label}
+            </button>
+          ))}
+          <button onClick={handleEnd} className="btn-danger text-xs col-span-2">End Adventure</button>
         </div>
 
-        {showInventory && <InventoryPanel items={inventory} onUse={handleUseItem} />}
+        <div className="max-h-[60vh] overflow-y-auto scrollbar-thin">
+          {sidePanel === 'inventory' && <InventoryPanel items={inventory} onUse={handleUseItem} />}
+          {sidePanel === 'skills' && <SkillTreePanel />}
+          {sidePanel === 'crafting' && <CraftingPanel />}
+          {sidePanel === 'map' && <WorldMapPanel />}
+          {sidePanel === 'quests' && <QuestLogPanel />}
+          {sidePanel === 'weather' && <WeatherPanel />}
+          {sidePanel === 'lore' && <LoreCodexPanel />}
+        </div>
       </div>
 
       {/* Main game area */}
       <div className="lg:col-span-3 flex flex-col">
         <NarrativeDisplay narrative={narrative} streamingText={streamingText} isStreaming={isStreaming} />
+
+        {/* Boss panel */}
+        <BossPanel />
 
         {/* Combat panel */}
         {inCombat && combatState && (

@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Sword, Trophy, LogOut, User } from 'lucide-react';
+import { Sword, Trophy, LogOut, User, Shield, ArrowLeftRight, BarChart3 } from 'lucide-react';
 import useStore from '../store';
 
 export default function Navbar() {
@@ -30,7 +30,19 @@ export default function Navbar() {
             <div className="flex items-center gap-3">
               <Link to="/" className="flex items-center gap-1 text-gray-400 hover:text-gold transition text-sm">
                 <Sword size={16} />
-                Adventures
+                Play
+              </Link>
+              <Link to="/guilds" className="flex items-center gap-1 text-gray-400 hover:text-gold transition text-sm">
+                <Shield size={16} />
+                Guilds
+              </Link>
+              <Link to="/trading" className="flex items-center gap-1 text-gray-400 hover:text-gold transition text-sm">
+                <ArrowLeftRight size={16} />
+                Trade
+              </Link>
+              <Link to="/analytics" className="flex items-center gap-1 text-gray-400 hover:text-gold transition text-sm">
+                <BarChart3 size={16} />
+                Stats
               </Link>
               <span className="text-gray-500 text-sm flex items-center gap-1">
                 <User size={14} />
