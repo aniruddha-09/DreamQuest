@@ -1,0 +1,151 @@
+from pydantic import BaseModel, Field
+from typing import Optional, List
+from datetime import datetime
+
+
+# Auth
+class RegisterRequest(BaseModel):
+    username: str = Field(min_length=3, max_length=30)
+    email: str
+    password: str = Field(min_length=6)
+
+class LoginRequest(BaseModel):
+    username: str
+    password: str
+
+class AuthResponse(BaseModel):
+    access_token: str
+    user: dict
+
+class UserResponse(BaseModel):
+    id: int
+    username: str
+    email: str
+
+
+# Character
+class CharacterCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=50)
+    race: str = "Human"
+    char_class: str = "Adventurer"
+    backstory: str = ""
+    personality: str = ""
+
+class CharacterResponse(BaseModel):
+    id: int
+    name: str
+    race: str
+    char_class: str
+    level: int
+    experience: int
+    hp: int
+    max_hp: int
+    mp: int
+    max_mp: int
+    strength: int
+    dexterity: int
+    intelligence: int
+    wisdom: int
+    constitution: int
+    charisma: int
+    gold: int
+    backstory: str
+    personality: str
+    alive: bool
+    kills: int
+    quests_completed: int
+
+class CharacterUpdate(BaseModel):
+    name: Optional[str] = None
+    backstory: Optional[str] = None
+    personality: Optional[str] = None
+
+
+# Game Session
+class SessionCreate(BaseModel):
+    character_id: int
+    genre: str = "fantasy"
+    difficulty: str = "normal"
+    world_setting: str = ""
+    title: str = "New Adventure"
+
+class SessionResponse(BaseModel):
+    id: int
+    character_id: int
+    title: str
+    genre: str
+    difficulty: str
+    world_setting: str
+    current_location: str
+    current_quest: str
+    turn_count: int
+    status: str
+    created_at: str
+    updated_at: str
+
+
+# Game Actions
+class PlayerAction(BaseModel):
+    action: str
+    action_type: str = "free"  # free, choice, combat, skill_check, dialogue, explore, rest, use_item
+    target: Optional[str] = None
+    item_id: Optional[int] = None
+
+class NarrativeResponse(BaseModel):
+    id: int
+    turn_number: int
+    entry_type: str
+    speaker: str
+    content: str
+    choices: list
+    roll_result: str
+    metadata: dict
+
+class CombatAction(BaseModel):
+    action: str  # attack, defend, spell, flee, use_item
+    target: Optional[str] = None
+    spell_name: Optional[str] = None
+    item_id: Optional[int] = None
+
+
+# Inventory
+class ItemResponse(BaseModel):
+    id: int
+    item_name: str
+    item_type: str
+    description: str
+    quantity: int
+    equipped: bool
+    stats_bonus: dict
+    rarity: str
+    value: int
+
+
+# Leaderboard
+class LeaderboardEntry(BaseModel):
+    character_name: str
+    username: str
+    score: int
+    level: int
+    quests_completed: int
+    kills: int
+    cause_of_death: str
+
+class AchievementResponse(BaseModel):
+    name: str
+    description: str
+    icon: str
+    earned_at: str
+
+
+# World
+class WorldStateResponse(BaseModel):
+    key: str
+    value: str
+    category: str
+
+
+# Streaming
+class StreamEvent(BaseModel):
+    event: str
+    data: dict
